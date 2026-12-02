@@ -31,7 +31,7 @@ Start at **Use**, then move along the row — step up when the task is complex o
 
 Two step-ups need a fallback set alongside them. `anthropic-claude-opus-5-5` needs a paid plan or the org's own key, and the platform names the exact plan when it blocks the call. `google-gemini-3.1-pro-preview` is a preview id and can be withdrawn at short notice — fall back to the flash tier.
 
-Reviewed, not picked: `openai-gpt-5.6-terra` (`openai-gpt-6-sol` costs the same or less).
+Reviewed, not picked: `openai-gpt-5.6-terra` (`openai-gpt-6-sol` costs the same or less); `openai-gpt-6.1-sol` and `openai-gpt-6.2-sol` (same base price as `openai-gpt-6-sol`, but no `none` effort for single-shot calls); `openai-gpt-6.1-terra` (`openai-gpt-6-luna` covers the high-volume rows for less); `openai-gpt-6.2-astra` and `anthropic-claude-fable-5-2` (at least twice the base price of the step-up in every row they would join); `google-gemini-4-argon` (costs more than both Gemini rows it would join on prompts up to 200K tokens); `google-gemini-4-hydrogen` (same base price as `google-gemini-3.8-flash`).
 
 Phone and meeting agents are not in this table — they pick from a restricted model list. Follow the phone-agent guidance in the agents skill instead.
 

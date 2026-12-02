@@ -48,7 +48,7 @@ relevance_create_tool_from_transformation({
 });
 ```
 
-> Validate a newly created tool that only reads with `relevance_trigger_tool` (then `relevance_poll_tool_result`). A step writes when it sends or posts anything, or adds, changes or deletes data anywhere, a knowledge table included, since it may hold live data. Judge a step by what it does, not its name: a find-or-create step writes, and so can a search sent as a POST. A step you can't classify counts as one that writes. Never run something that writes just to try it, and that includes checking a fix: trigger the agent or workforce with `simulate: true`, naming in `live_action_ids` only tools that read, so every other tool returns a stand-in instead of running; or exercise the write in an eval that stands in for it; or run it only once the user has agreed to that specific run and named where it may write, such as a test recipient. After any run, a finished tool call whose `output_source` is missing or `tool-run` ran for real: say which of those sent or changed something, and where. A stand-in shows what it would send, not that it arrives, so call that write unproven. Before telling the user that a write which ran for real changed a record, read the record back and check it holds what was meant: a success field or `status` the tool set itself is not proof. Running a tool directly has no `simulate` option, so for a tool that writes, test its read steps with `relevance_run_transformation`, and set up the eval's stand-in as [relevance-evals](../relevance-evals/simulation.md) describes.
+> Validate a newly created tool that only reads with `relevance_trigger_tool` (then `relevance_poll_tool_result`). A step writes when it sends or posts anything, or adds, changes or deletes data anywhere, a knowledge table included, since it may hold live data. Judge a step by what it does, not its name: a find-or-create step writes, and so can a search sent as a POST. A step you can't classify counts as one that writes. Never run something that writes just to try it, and that includes checking a fix: trigger the agent or workforce with `simulate: true`, naming in `live_action_ids` only tools that read, so every other tool returns a stand-in instead of running; or exercise the write in an eval that stands in for it; or run it only once the user has agreed to that specific run and named where it may write, such as a test recipient. After any run, a finished tool call whose `output_source` is missing or `tool-run` ran for real: say which of those sent or changed something, and where. A stand-in shows what it would send, not that it arrives, so call that write unproven. Before telling the user that a write which ran for real changed a record, read the record back and check it holds what was meant: a success field or `status` the tool set itself is not proof. Checking or verifying only reads: change, overwrite or delete the user's data in another service only when they asked for that change, and a delete that returns 404 found it already gone, so never retry it. Running a tool directly has no `simulate` option, so for a tool that writes, test its read steps with `relevance_run_transformation`, and set up the eval's stand-in as [relevance-evals](../relevance-evals/simulation.md) describes.
 
 ## Updating Existing Tools
 
@@ -106,13 +106,17 @@ interface TransformationStep {
 
 ```typescript
 relevance_create_tool({
-  title: 'My Tool',
-  description: 'What this tool does',
-  prompt_description: 'Instructions for AI on when to use this tool',
+  title: 'Search the web',
+  description: 'Searches Google and returns the top results. Read-only.',
+  prompt_description: 'Use to find public pages about a company or topic',
   params_schema: {
     type: 'object',
     properties: {
-      query: { type: 'string', title: 'Search Query' },
+      query: {
+        type: 'string',
+        title: 'Search Query',
+        description: 'What to search for, e.g. "Brightline pricing"',
+      },
     },
     required: ['query'],
   },
@@ -222,13 +226,7 @@ No summarise step: the agent that calls this tool reads the results and writes t
 
 > **⚠️ Every `params_schema` property MUST have `title` and `description`.** Tools with unnamed inputs are unusable — agents cannot reason about what to pass, and users editing the tool have no context. Always infer meaningful names from the property key, the transformation it feeds into, and the user's stated intent.
 
-```typescript
-// WRONG — blank or missing title/description
-{ query: { type: "string" } }
-
-// CORRECT — named and described
-{ query: { type: "string", title: "Search Query", description: "The search term to look up" } }
-```
+The [basic tool](#creating-a-basic-tool) above shows one.
 
 ## Parameter Schema Types
 
@@ -287,6 +285,7 @@ No summarise step: the agent that calls this tool reads the results and writes t
   urls: {
     type: "array",
     title: "URLs to Process",
+    description: "Every page to read, in one call",
     items: { type: "string" }
   }
 }
@@ -301,6 +300,7 @@ If a parameter holds structured data, type it `array` or `object` with an `items
 selections: {
   type: "array",
   title: "Selections",
+  description: "The rows the user picked",
   items: { type: "object", properties: { id: { type: "number" } } }
 }
 
@@ -545,6 +545,8 @@ const apiKey = '{{secrets.chains_my_api_key}}';
 
 **Secrets resolve only inside a saved tool's step config**, never in run params: `relevance_run_transformation` and `relevance_trigger_tool` refuse params that contain `{{secrets.chains_*}}`. To test a step that needs a secret, put the reference in the tool's steps, then trigger the tool.
 
+**Use a secret in the step that sends the request.** A tool run masks its secrets in every step's output, including base64, hex, URL-encoded and reversed copies, so a later step that reads `{{steps.<name>.output…}}` gets `<redacted>` instead of the key. A step that builds headers, a Basic auth string or a signed URL from a secret and hands it to another step therefore fails at the second step. Put `{{secrets.chains_*}}` in the step that makes the call: one code step that builds the header and sends the request, or the reference written into the API step's own headers. A token the API itself returns, from a login or token exchange, is not a project secret and can be passed on.
+
 ---
 
 ## Step Naming Rules
@@ -569,7 +571,7 @@ Template injection (`{{steps.stepName.output}}`) has a size limit (~5-10KB). If 
 
 **Symptoms:** Step reports 0 results even though the API call succeeded. Same API call works in a standalone tool.
 
-**Workaround:** Split into a list tool (returns IDs/metadata only) + a reader tool (reads one record at a time). This keeps each response small enough for template injection.
+**Workaround:** Return only the fields later steps need, or page the fetch so each page fits. Splitting into a list tool and a one-record reader makes the agent call the reader once per record, so use it only for a handful of records.
 
 ## Best Practices
 

@@ -59,6 +59,8 @@ Nodes are the entities in a workforce. Each has a `node_id`, `type`, and `config
 
 An agent node can also carry `config.params_override: { <variable>: <value> }`, which replaces those agent variables' saved values whenever this workforce runs the agent (see the agents skill's `variables.md`). Read it along with the agent's own variables when explaining or debugging that node.
 
+An agent node can also carry `config.action_configs: { <tool_id>: { default_values: { <input>: <value> } } }`: that tool's settings whenever this workforce runs the agent. Each value is fixed, or a `{{node_context.nodes.<node_id>.output.<field>}}` reference to an earlier node's output (see [workforce-nodes.md](workforce-nodes.md#where-a-nodes-output-can-fill-a-tool-input)). At run time a value set there wins over the attached tool's own value for the same input, and the tool's other values still apply. The check for missing inputs before a run reads only this entry, though, so include every required fixed input the tool needs, not just the ones you're mapping.
+
 ### Trigger Types
 
 | Type     | Description                                                  |
@@ -148,22 +150,42 @@ When using `always-create-new` threading (common in tool-call edges where orches
 2. **Sub-agents cannot be re-queried** — each invocation creates a new task/thread, so asking "what was the URL you created?" in a follow-up call starts a fresh conversation with no memory
 3. **Sub-agents must report all important data in their response text** — URLs, file paths, key results, etc.
 
+So the hand-off message asks for everything the parent needs back (a link to the document it saved, an id, the verdict), and the parent passes what one child returned into the next child's message rather than asking again.
+
+## Hand-off messages and replies
+
+The person who runs the team reads these in the task view to see what each agent was asked and what it found. Write both like notes between colleagues.
+
+**The hand-off message** (`message_template`, only on an agent-to-agent `tool-call` connection; a `forced-handover` connection carries no message):
+
+- First line: what is asked, in plain words. In a loop over several items, say which one: "Find a replacement contact (2 of 3)".
+- Then one fact per line under a bold, ordinary label, **with a blank line between lines** (single line breaks can run together on screen).
+- Last: what to send back, in a sentence. This belongs on the connection, beside what is asked, so the child's own prompt stays about its job and has no "Your reply" section.
+- No upper-case headers ("NEW LEAD —", "INPUT:"), JSON, `key=value` pairs or field ids as labels.
+
+```markdown
+**Find a replacement contact for this account (2 of 3)**
+
+**Company:** {{company_name}}, {{website}}
+
+**Who left:** {{former_contact}}, {{former_title}}
+
+**Already on the deal (don't return these):** {{known_emails}}
+
+Reply with the best person first, their title and email, and one line on why; or say plainly that you found no one.
 ```
-// WRONG — Orchestrator calls Writer, then tries to ask for the DOCX URL
-Orchestrator → Writer: "Write an article about X"       // Writer creates DOCX
-Orchestrator → Writer: "What was the DOCX URL?"         // NEW thread — Writer has no memory!
 
-// CORRECT — Writer includes URL in its response text
-Writer system prompt includes:
-  "Your response MUST end with: **DOCX URL:** [exact URL from save tool]"
-Orchestrator reads the URL from Writer's response text
+**The child's reply:** a short card, the verdict first, then only what the parent needs, with the item number repeated. One or two status marks (✅ ❌) where they carry the verdict.
+
+```markdown
+✅ **Found one (2 of 3)**
+
+**Who:** Dana Ortiz, Head of Platform Engineering, dana.ortiz@example.com
+
+**Why:** took over the platform team after the previous contact left in March.
 ```
 
-**When designing `always-create-new` workflows:**
-
-- Instruct sub-agents to include all output data (URLs, IDs, results) in their response text
-- Have orchestrator agents extract data from sub-agent responses, not re-query
-- If an orchestrator needs to pass data between sub-agents, extract from one response and include in the next invocation message
+Not ten upper-case labelled lines (`RESULT: FOUND` / `CONTACT_NAME: …`), and not JSON unless a system reads the reply. Give each connection a label saying what the hand-off is for.
 
 ## Action Config (tool-call edges only)
 

@@ -189,16 +189,7 @@ A waiting item is decided on its node's agent task, not on the workforce task. W
 
 **Cause:** `always-create-new` threading means the orchestrator can only read sub-agent response text — it cannot access tool call results or re-query the sub-agent (each call creates a fresh thread).
 
-**Fix:** Instruct sub-agents to include all important outputs in their response text:
-
-```
-// Add to sub-agent system prompt:
-"Your response MUST include the DOCX URL on its own line:
-**DOCX URL:** [exact URL from the save tool]
-The parent agent can ONLY read your response text."
-```
-
-Then have the orchestrator extract data from the sub-agent's response text. See [concepts.md](concepts.md) > Threading > `always-create-new` Data Flow for details.
+**Fix:** Ask for it in the hand-off message on the connection: "Reply with the link to the document you saved." The parent reads it from the reply text. See [Hand-off messages and replies](concepts.md#hand-off-messages-and-replies).
 
 ### Agent with tools appears to have no tools
 

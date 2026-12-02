@@ -57,10 +57,23 @@ tool_input_config: {
 }
 ```
 
-- `manual` — the value comes from the same edge's `default_values`: a fixed value, or a `{{nodes.<source node_id>.<field>}}` reference to the upstream node's output.
+- `manual` — the value comes from the same edge's `default_values`: a fixed value, a `{{nodes.<source node_id>.<field>}}` reference to the edge's own source node's output, or a `{{node_context.nodes.<node_id>.output.<field>}}` reference to any node that already ran.
 - `auto` — an LLM fills the value in from what the upstream node produced. Inputs with no entry are filled the same way.
 
 On a `tool-call` edge from an agent, the run doesn't read `tool_input_config`: each `default_values` entry is a fixed input (no `{{nodes...}}` references), and the calling agent fills in the rest.
+
+### Where a node's output can fill a tool input
+
+| Where the value is set                                                     | What resolves                                                                                                                                     |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A `forced-handover` edge's `default_values` (with `manual`)                | `{{nodes.<source node_id>.<field>}}`, `{{node_context.nodes.<node_id>.output.<field>}}`                                                           |
+| A workforce agent node's `config.action_configs.<tool_id>.default_values`  | `{{node_context.nodes.<node_id>.output.<field>}}` only                                                                                            |
+| The attached tool's own `default_values` (`relevance_update_agent_action`) | fixed values, agent variables `{{name}}`, and, in workforce runs only, a value that starts with `{{node_context.nodes.<node_id>.output.<field>}}` |
+| A `tool-call` edge's `default_values`                                      | fixed values; for a node's output, use the agent node's `action_configs`                                                                          |
+
+On a `forced-handover` edge, start the value with the `node_context` reference; in an agent node's `action_configs` it can also sit inside a longer string. Agent nodes store their reply at `output.response`; tool nodes store their outputs at `output.<field>`.
+
+To give an agent's tool a value an earlier node produced, such as an environment a first tool node returns, set it on that agent's node in the workforce: `config.action_configs.<tool_id>.default_values.<input>` = `{{node_context.nodes.<node_id>.output.<field>}}`, with `relevance_update_workforce`, and keep the input fixed on the agent so the agent can't change it. Prefer that over the attached tool's own `default_values`, which apply wherever the agent runs. There, a value that starts with a `{{node_context.…}}` reference resolves only in a workforce run, and only when the agent's node has no `action_configs` entry for that tool; with an entry, the reference isn't filled. `relevance_update_agent_action` refuses references that never resolve there: any `{{nodes.…}}`, and a `{{node_context.…}}` that isn't at the start of the value or is inside an object or list.
 
 To find the parameter names, fetch the tool: `relevance_get_tool({ tool_id })` returns the tool's `input_schema`.
 

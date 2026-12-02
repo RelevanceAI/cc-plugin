@@ -81,7 +81,7 @@ Response shape (trimmed):
 
 - `configured` — the project has a key, or an account with the needed permission. It may not be the account set on the tool, or one this user can use: check that in `relevance_list_oauth_accounts`. A run a trigger starts can't use an account private to this user: see [Accounts in triggered runs](oauth.md#accounts-in-triggered-runs).
 - `platform_key_available` (API keys only) — Relevance has a shared key fallback; the tool will work, user can optionally add their own.
-- `missing` — user action required. Send them the entry's `setup_url`.
+- `missing` — user action required. Send them the entry's `setup_url`. When present, `missing_steps` names the steps no account can run yet and the permissions each accepts (any one of them serves the step), so the user connects (or reconnects with) just those. Act on each step's own `accounts_needing_reconnect`: the provider-level count leaves out accounts that already serve another step.
 
 Only `missing` is a user action. `platform_key_available` means Relevance supplies the key — don't send a setup link and don't design around it. See [api-keys.md](api-keys.md#whose-credential-is-it).
 

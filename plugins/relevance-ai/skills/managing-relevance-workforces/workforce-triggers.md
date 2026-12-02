@@ -9,7 +9,7 @@ Configure trigger **nodes** on a workforce so it runs on an external event (emai
 
 > **Sibling skill:** [`../managing-relevance-agents/triggers.md`](../managing-relevance-agents/triggers.md) covers **agent-level** triggers (attached to a standalone agent via `relevance_create_trigger`). Workforce triggers attach to the workforce graph's trigger node and use a different (nested) config shape — same underlying vendors, two attachment points. Pick whichever maps to the entity that owns the run.
 
-> **Private accounts fail in triggered runs.** Before adding an `auto` trigger, check the accounts its runs will use, as in [Accounts in triggered runs](../managing-relevance-tools/oauth.md#accounts-in-triggered-runs).
+> **Private accounts fail in triggered runs.** Before adding an `auto` trigger, check the accounts its runs will use, as in [Accounts in triggered runs](../managing-relevance-tools/oauth.md#accounts-in-triggered-runs). A new schedule's first run is the first with nobody behind it; to check it, see [A new schedule's first run](../relevance-diagnostics/triggers.md#a-new-schedules-first-run).
 
 ## Two Trigger Modes
 
@@ -148,7 +148,7 @@ When the provider isn't connected, save the workforce without the trigger, ask t
 
 ## Trigger Types
 
-These are the trigger `type` values the Relevance tools create: the ones the platform's sync type registry marks available or premium. Generic-integration (Pipedream) connectors, which the builder lists separately, are set up in the app. A trigger node of a type the pickers don't offer (older or not yet offered: `webhook`, `sharepoint`, `notion`, `confluence`, `zoom`, `google_drive_pipedream`, `whatsapp`) can be kept as it is through `relevance_update_workforce`, but not added or changed. File (`filesystem`) triggers are retired: a workforce that still has a filesystem trigger node saves as a draft but can't be published until the node is removed. Internal sync types (`external_relay`, `bulk_*`, etc.) can't be used at all. Run in bulk (one workforce run per row of a CSV or knowledge table) isn't a trigger node either: start it with the bulk-run tool, or the user starts it from Run in bulk on the workforce's page.
+These are the trigger `type` values the Relevance tools create: the ones the platform's sync type registry marks available or premium. Generic-integration (Pipedream) connectors, which the builder lists separately, are set up in the app. A trigger node of a type the pickers don't offer (older or not yet offered: `webhook`, `sharepoint`, `notion`, `confluence`, `zoom`, `google_drive_pipedream`, `whatsapp`) can be kept as it is through `relevance_update_workforce`, but not added or changed. File (`filesystem`) triggers are retired: a workforce that still has a filesystem trigger node saves as a draft but can't be published until the node is removed. Internal sync types (`external_relay`, `bulk_*`, etc.) can't be used at all; replies in a Slack thread an agent's task posted need none (see [Replies in its thread](../managing-relevance-agents/notification-rules.md#how-they-behave)). Run in bulk (one workforce run per row of a CSV or knowledge table) isn't a trigger node either: start it with the bulk-run tool, or the user starts it from Run in bulk on the workforce's page.
 
 For OAuth fields per vendor, see [OAuth handling per vendor](#oauth-handling-per-vendor-save-anyway-vs-connect-first) above.
 
@@ -245,8 +245,8 @@ sync_data: {
       webhook_name: 'Zapier inbound',
       message_template: '{{$}}', // '{{$}}' = whole payload; '{{field_name}}' = a field
       mapping: {
-        unique_id: '.data.id',     // optional: jq path for idempotency
-        thread_id: '.data.thread_id', // optional: jq path for threading
+        unique_id: '', // optional: path to the id requests are de-duplicated on (e.g. '$.data.id')
+        thread_id: '', // optional: path to a value; requests sharing it continue one conversation (e.g. '$.data.thread_id')
       },
     },
   },
@@ -255,9 +255,11 @@ sync_data: {
 
 Once the workforce is published, read the URL the source sends its events to from `relevance_get_trigger`'s `configuration.webhook_url` (the trigger id comes from `relevance_list_trigger_statuses` with the workforce's id; reading it needs project editor permission). Never build it yourself, and give it only to the person setting up the source: anyone holding it can start runs.
 
+`mapping` paths follow the agent triggers skill's [Webhook Triggers](../managing-relevance-agents/triggers.md#webhook-triggers): no leading `.` as in jq.
+
 ### tool_trigger (one workforce run per item a tool returns)
 
-Runs a tool on `run_schedule` and starts one workforce run per element of the array at the tool's output key `tool_config.output_field`. It works the same on a single agent; the agent triggers skill's [Tool Trigger](../managing-relevance-agents/triggers.md#tool-trigger) section has the setup steps (shape the output, publish the tool, run it once, pick `dedupe_field`) and they apply here unchanged. Only the wrapper differs: here the config sits under `sync_data.config.tool_trigger`, and the trigger is created when the workforce is published. Use it instead of a recurring trigger whose message has an agent fetch the list and loop over it ([why](../managing-relevance-agents/SKILL.md#a-tool-that-lists-the-work-starts-the-agent)). For a list the user already has (a CSV or a knowledge table), start a bulk run instead, with the bulk-run tool or Run in bulk on the workforce's page ([many-items.md](../managing-relevance-agents/many-items.md#run-in-bulk-a-list-you-already-have)). When converting one, pause the old recurring trigger with `relevance_update_workforce_trigger_status` before publishing any agent changes, and let already-running tasks finish. Reconcile the backlog and preserve the old handled-id exclusions across polls as [Converting an agent that already works through a list](../managing-relevance-agents/many-items.md#converting-an-agent-that-already-works-through-a-list) says. Publish the agents' one-record prompts while the old trigger stays paused, since publishing the workforce doesn't publish its agents. Then add the `tool_trigger` node and remove the recurring node in the same workforce publish.
+Runs a tool on `run_schedule` and starts one workforce run per element of the array at the tool's output key `tool_config.output_field`. It works the same on a single agent; the agent triggers skill's [Tool Trigger](../managing-relevance-agents/triggers.md#tool-trigger) section has the setup steps (shape the output, publish the tool, run it once, pick `dedupe_field`) and they apply here unchanged. Only the wrapper differs: here the config sits under `sync_data.config.tool_trigger`, and the trigger is created when the workforce is published. Use it instead of a recurring trigger whose message has an agent fetch the list and loop over it ([why](../managing-relevance-agents/many-items.md)). For a list the user already has (a CSV or a knowledge table), start a bulk run instead, with the bulk-run tool or Run in bulk on the workforce's page ([many-items.md](../managing-relevance-agents/many-items.md#run-in-bulk-a-list-you-already-have)). When converting one, pause the old recurring trigger with `relevance_update_workforce_trigger_status` before publishing any agent changes, and let already-running tasks finish. Reconcile the backlog and preserve the old handled-id exclusions across polls as [Converting an agent that already works through a list](../managing-relevance-agents/many-items.md#converting-an-agent-that-already-works-through-a-list) says. Publish the agents' one-record prompts while the old trigger stays paused, since publishing the workforce doesn't publish its agents. Then add the `tool_trigger` node and remove the recurring node in the same workforce publish.
 
 Required: `name`, `run_schedule`, `tool_config.{id, region, project, output_field}` (see `toolTriggerSyncDataConfig` in `sync_configs.ts`). Optional: `dedupe_field`, `message_template`, `tool_config.params`.
 
@@ -289,7 +291,7 @@ sync_data: {
         output_field: 'leads',
       },
       dedupe_field: 'id', // a field of each item that identifies the record
-      message_template: 'Qualify this lead: {{name}} <{{email}}>, id {{id}}',
+      message_template: '**Qualify this lead**\n\n**Name:** {{name}}\n\n**Email:** {{email}}\n\n**CRM id:** {{id}}',
     },
   },
 }

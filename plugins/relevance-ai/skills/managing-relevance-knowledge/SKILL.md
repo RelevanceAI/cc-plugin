@@ -85,8 +85,9 @@ Attach a base to an agent                      relevance_update_agent (patch.kno
 > **Answering questions over a knowledge base is not done via these
 > tools.** Attach the base to an agent with `relevance_update_agent`: prompt
 > mode (`usage_type: "instructions"`) for a few short documents, tool mode
-> (`"tool"`) for anything bigger. See "Attaching a knowledge base to an agent"
-> below.
+> (`"tool"`) for anything bigger. Tool mode gives the agent a model's answer,
+> not the base's text, so it doesn't suit approved copy, style guides or
+> templates. See "Attaching a knowledge base to an agent" below.
 
 > **Running something over every row** isn't done with these tools. Start an
 > agent or workforce once per row with the bulk-run tool, or Run in bulk on its
@@ -180,9 +181,23 @@ agent should keep, plus the new one.
   the first 1,000 rows and 80,000 characters (about 20k tokens) are sent; the
   rest is cut off without warning.
 - **`"tool"` (tool mode):** the agent gets a search tool,
-  `agent_knowledge_<knowledge_set>`, that reads the base when the agent calls
-  it. Use it for anything bigger, or knowledge the agent needs only sometimes.
-  It needs no variable.
+  `agent_knowledge_<knowledge_set>`. When the agent calls it, a model reads the
+  base (its first 1,000 rows) and writes an answer to the agent's question, and
+  the agent gets that answer, not the rows. Use it to answer questions from a
+  bigger base, or one the agent needs only sometimes. It needs no variable.
+
+**When the exact words matter**, such as approved examples, a style guide or a
+template, don't use tool mode: the agent can get a description of the text, or
+text that isn't in the base. Use prompt mode if the text fits within its
+80,000-character cut above. Otherwise give the agent a tool with a Get knowledge
+(`retrieve_data`) step, which returns the rows as they are stored. That step
+returns 20 rows unless you raise its `page_size` (Max records to return). Its
+output holds every row twice, as `data` and again with metadata as `results`, so
+map the tool's output to the step's `data` (see
+[outputs.md](../managing-relevance-tools/outputs.md)) instead of returning the
+step's whole output. The agent sees about the first 32k tokens of a tool's
+output and the rest is cut off, so also filter the step to the rows the agent
+needs (see [tables.md](tables.md)) rather than returning the whole base.
 
 An agent whose instructions read a table needs the base attached in one of
 these modes, or a tool with a Get knowledge (`retrieve_data`) step. A tool that

@@ -210,6 +210,8 @@ A token needing reconnection carries `refresh_token_invalid: true`. `connected_b
 
 Use `relevance_get_transformation_requirements({ transformation_id })` — it lists the OAuth providers and API keys the step requires, and cross-references them against the project's connected accounts and configured keys in one call. Missing providers come back with `status: 'missing'` plus a setup URL the user can click. So does a provider whose accounts are connected without the permission the step needs; `accounts_missing_permission` counts them, and the fix is a reconnect with that permission ticked, or another connector that covers the job.
 
+If the user reconnected and the account still lacks the permission, don't send the same link and ask them to tick the box again. List the account with `detail: 'full'` and read its newest token's scopes. If they lack the scope the permission needs, the provider didn't grant it: often an organization admin restricts that access (a Google Workspace admin can block Drive, for example), so the user never saw the option. Say that, and offer asking their admin to allow it, connecting a different account, or another connector that covers the job.
+
 ```typescript
 relevance_get_transformation_requirements({
   transformation_id: 'ahrefs_-_ahrefs-get-backlinks-one-per-domain',

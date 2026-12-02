@@ -13,7 +13,7 @@ Skill for creating, configuring, running, and debugging Relevance AI tools (stud
 
 > **⚠️ OAuth accounts are inputs, not text fields:** When a tool hits a user-authenticated API (HubSpot, Gmail, Slack, …), the account MUST be a `params_schema` input with `metadata.content_type: "oauth_account"`, passed to steps as `oauth_account_id: "{{params.<name>}}"`. Never declare it as a plain `type: "string"` field or paste a raw account id — the step then gets an un-credentialed string and fails. See [oauth.md](oauth.md).
 
-> **⚠️ Credentials never go in a tool definition or in the conversation:** for Relevance platform calls use `relevance_api_call` — auth is auto-injected, so there is no key to supply. For third parties prefer the transformation's own auth, then an `oauth_account` or `api_key` input. Never a param `default` (`hidden` is not a real field — the value reaches the model, run history, project viewers, and public share links), never a raw key in a code step, and never ask the user to paste a key into chat — send them the `setup_url` from `relevance_check_tool_integration_requirements` instead. See [creating.md](creating.md#using-secrets-in-code-steps).
+> **⚠️ Credentials never go in a tool definition or in the conversation:** for Relevance platform calls use `relevance_api_call` — auth is auto-injected, so there is no key to supply. For third parties prefer the transformation's own auth, then an `oauth_account` or `api_key` input. Never a param `default` (`hidden` is not a real field — the value reaches the model, run history, project viewers, and public share links), never a raw key in a code step, and never ask the user to paste a key into chat — send them the `setup_url` from `relevance_check_tool_integration_requirements` instead. A secret is masked in step output, so use it in the step that sends the request, never pass it, or a header built from it, to a later step. See [creating.md](creating.md#using-secrets-in-code-steps).
 
 > **⚠️ Knowledge search reads a knowledge set, not a dataset:** the knowledge-search step (`transformation: "search"`) takes its source from `dataset_id`, which MUST resolve to a `knowledge:<knowledge_set_id>` value (or `knowledge:*` for all knowledge). Expose the source as a `params_schema` input with `metadata.content_type: "knowledge_set"` (renders the knowledge-set picker, which produces the `knowledge:`-prefixed value), or hardcode `dataset_id: "knowledge:<id>"` (get ids from `relevance_list_knowledge_sets`). Never a plain `type: "string"` input defaulting to a bare dataset name — it "looks filled in" but the step fails at run time with _"Search can only be performed on a knowledge set."_ See the [Knowledge Search pattern](patterns.md#knowledge-search-over-a-knowledge-set).
 
@@ -120,10 +120,10 @@ Tools are for **external integrations and side effects** — actions that intera
 
 A tool fetches, writes and computes, and returns the records plus how many it scanned and kept. The agent that calls it carries the judgement in its system prompt: which items matter when no field decides it, the summary, the wording and the shape of the answer.
 
-- **Filter exact criteria in the fetch first.** When a field answers the question (sender, label, date, status, a marker address), filter on it in the fetch step's own query or parameters. A code step then does what a query can't express (grouping, comparing against the current time, de-duplicating).
+- **Filter exact criteria in the fetch first.** When a field answers the question (sender, label, date, status, a marker address), filter on it in the fetch step's own query or parameters. A code step then does what a query can't express (grouping, time comparisons, de-duplicating).
 - **Look before you filter.** Before writing a filter over data you haven't seen, run the read step once on a small page with `relevance_run_transformation`: a guessed keyword that matches nothing returns an empty list that reads as "nothing found". Only probe a step that reads, never one that writes. A step writes when it sends or posts anything, or adds, changes or deletes data anywhere, a knowledge table included, since it may hold live data. Judge a step by what it does, not its name: a find-or-create step writes, and so can a search sent as a POST. A step you can't classify counts as one that writes.
-- **Return records and counts, not a write-up.** Return the fields the agent needs rather than whole bodies it won't read, plus the counts, so an empty result can be told apart from a broken fetch. Page the fetch and trim long bodies: everything returned is billed at the agent's model rate and re-sent on every turn.
-- **Records the agent handles one by one start it instead.** When each record should get its own task (each new lead qualified, each ticket answered), the fetching tool is not attached to the agent: it becomes a [tool trigger](../managing-relevance-agents/triggers.md#tool-triggers-one-task-per-item) that starts one task per record, and it returns an empty list, not an error, when nothing is new. A list the user already has (a CSV, a knowledge table) needs no fetching tool: Run in bulk starts one task per row ([Work Over Many Items](../managing-relevance-agents/many-items.md)). Attach it only when one run needs the whole list at once: a digest, a count, a comparison.
+- **Return records and counts, not a write-up.** Return the fields the agent needs, not whole bodies, plus the counts, so an empty result can be told apart from a broken fetch. Page the fetch until the source is empty, and trim long bodies: everything returned is billed and re-sent every turn.
+- **Take the set, not one record.** A tool that reads or checks many records takes them all in one call: a query that filters or joins them, a list input, or paging. One record per call means hundreds of calls; if the source only looks up one record at a time, the tool loops over the list itself. Two tools whose only link is the agent copying ids from one into the other are one tool. A write tool that needs approval takes the batch of changes, so one approval covers it. When each record needs its own judgement (each new lead qualified), the fetching tool is not attached: it becomes a [tool trigger](../managing-relevance-agents/triggers.md#tool-triggers-one-task-per-item) that starts one task per record. A list the user already has goes to Run in bulk ([Work Over Many Items](../managing-relevance-agents/many-items.md)).
 - **The smell:** an agent prompt that says "return the tool's output unchanged". The judgement is in the wrong place; move the tool's LLM step into the agent's system prompt.
 
 Why: the owner can read and edit an agent's system prompt, while a prompt inside a tool step is buried in the tool editor. Evals simulate the whole tool, so judgement inside it is never tested. And each LLM step is a second model call on every run.
@@ -132,24 +132,7 @@ Why: the owner can read and edit an agent's system prompt, while a prompt inside
 
 Reasoning big enough to be its own role belongs in a dedicated agent within a workforce — see [Workforce Documentation](../managing-relevance-workforces/SKILL.md).
 
-### Example: Sales Lead Pipeline
-
-**Reasoning tasks → use agents, not tools:**
-
-| Task                 | ❌ Wrong: Tool with LLM step                     | ✅ Right: Agent in workforce                                   |
-| -------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
-| Score a lead         | Tool with `prompt_completion` that scores leads  | **Lead Qualifier agent** with scoring logic in system prompt   |
-| Draft outreach email | Tool with `prompt_completion` that writes emails | **Outreach Drafter agent** with email writing in system prompt |
-
-**Integration tasks → correctly tools (attached to agents):**
-
-| Task                 | Correct implementation              |
-| -------------------- | ----------------------------------- |
-| Look up company data | Tool calling Clearbit/LinkedIn API  |
-| Send email           | Tool calling SendGrid/email API     |
-| Update CRM           | Tool calling Salesforce/HubSpot API |
-
-The agents handle reasoning; tools handle external actions. In evals, you simulate the external tools (Clearbit, SendGrid) while testing the agents' actual reasoning.
+In evals, the external tools are simulated while the agents' reasoning is tested for real.
 
 > **Tools have no evals or performance dashboards.** Evals (test sets/scenarios/checks) and live-scoring performance dashboards are configured on an **agent or workforce**, never on an individual tool — a tool has no eval/dashboard resource type. A tool's own runtime health is visible through **usage analytics** (execution counts, error rates, credits) and its run history, not through evals or a monitoring dashboard. So after building or publishing a tool, don't offer an eval set or a performance dashboard for the tool itself — offer to attach and test it, or build the agent that uses it (evals/dashboards then go on that agent or workforce). See [relevance-evals](../relevance-evals/SKILL.md) and [relevance-analytics](../relevance-analytics/SKILL.md).
 

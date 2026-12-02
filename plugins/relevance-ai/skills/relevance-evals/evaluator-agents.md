@@ -3,7 +3,7 @@ name: relevance-evals/evaluator-agents
 description: Evaluator agents — agents that grade conversations as a `custom_agent` check. When to use one over `llm_judge` / `custom_tool`, how to create, preview, publish and attach one, and how its verdicts and errors read.
 ---
 
-# Evaluator agents (`custom_agent` checks)
+# Evaluator agents (Agent as judge checks, `custom_agent`)
 
 An evaluator agent is an agent whose only job is to grade one conversation at a time against a check. A `custom_agent` check **runs** it: for every graded conversation the eval system triggers the evaluator's **published** version, the evaluator investigates with its own tools, and its verdict becomes the check result. Unlike an `llm_judge` check (one prompt, one model call over the transcript) it can look things up — a CRM record, a knowledge base, a ticket — and unlike a `custom_tool` check it reasons across steps instead of running a fixed pipeline.
 
@@ -21,12 +21,12 @@ An evaluator agent is an agent whose only job is to grade one conversation at a 
 
 ## When to choose it
 
-| The check needs…                                                                                  | Use                                                                    |
-| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| A judgement that can be made from the transcript alone                                            | `llm_judge` — cheaper, no setup                                        |
-| A deterministic comparison against values pulled out of the transcript                            | `custom_tool` — see [Custom tool checks](checks.md#custom-tool-checks) |
-| Verification against a source of truth (did the record actually change? is the answer in the KB?) | **`custom_agent`** with the lookup tools attached                      |
-| Multi-step investigation, or reading a specific workforce node's own transcript                   | **`custom_agent`**                                                     |
+| The check needs…                                                                                  | Use                                                                        |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| A judgement that can be made from the transcript alone                                            | `llm_judge` — cheaper, no setup                                            |
+| A deterministic comparison against values pulled out of the transcript                            | `custom_tool` — see [Tool as judge checks](checks.md#tool-as-judge-checks) |
+| Verification against a source of truth (did the record actually change? is the answer in the KB?) | **`custom_agent`** with the lookup tools attached                          |
+| Multi-step investigation, or reading a specific workforce node's own transcript                   | **`custom_agent`**                                                         |
 
 Prefer the simplest check that can be trusted: an evaluator agent is a second agent to maintain, and each graded conversation costs a full agent run.
 
@@ -51,4 +51,4 @@ To reuse one that exists, look for `runtime_engine: "evaluator"` in `relevance_l
 - An agent cannot be its own evaluator; the check create/update call is rejected.
 - Only run it as a check or by a direct trigger. Attached as a sub-agent, as a workforce node or behind a trigger it refuses to run ("This is an evaluator agent…") — nothing stops you attaching it, so check `runtime_engine` before wiring an agent anywhere.
 - A `custom_agent` check on a performance dashboard scores live conversations with no triggering user, so the evaluator's permission is checked only when the check is saved.
-- If `relevance_create_eval_check` / `relevance_update_eval_check` answers "Custom evaluator agent checks are not enabled for this deployment.", the feature is not enabled for this project: tell the user so, keep the evaluator agent if they want it for later, and cover the criterion with `llm_judge` or `custom_tool` for now.
+- If `relevance_create_eval_check` / `relevance_update_eval_check` answers `"Agent as judge" checks are not enabled for this deployment.`, the feature is not enabled for this project: tell the user so, keep the evaluator agent if they want it for later, and cover the criterion with `llm_judge` or `custom_tool` for now.

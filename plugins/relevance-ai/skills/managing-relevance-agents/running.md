@@ -1,6 +1,6 @@
 ---
 title: Running and Testing Agents
-description: Trigger agents, poll for results, inspect conversations and tool calls. Load when running or testing an agent, or debugging tool-execution failures inside a conversation.
+description: Trigger agents, poll for results, inspect conversations and tool calls. Load when running or testing an agent, debugging tool-execution failures inside a conversation, or changing what its share link or website embed shows (`share_styles`).
 ---
 
 # Running and Testing Agents
@@ -244,6 +244,15 @@ Where a response names the link — `task_url` for a run, `edit_url` for the bui
 
 A builder link opens whatever version the builder loads by default, which is the **draft** when an unpublished draft exists — so it is how a user reads a draft, but it is never the link to a run's output.
 
+### Share and embed styles (`share_styles`)
+
+An agent's `share_styles` (its Share Publicly settings in the app) change only the agent's share link and its website embeds, never its chat in the Relevance app or in Relevance Chat:
+
+- **The chat embed, its shareable link (`/embed-chat`) and the chat bubble** honour `hide_file_uploads`, `hide_tool_steps`, `hide_conversation_list`, `hide_logo`, `hide_description`, `primary_color`, `input_placeholder_text` and `starting_message_prompts`; the bubble also takes `bubble_style` and `bubble_icon`.
+- **The Task UI share link (`/share`)**, and the Task UI embed that frames it, honour only `hide_description`, which they also read from the saved agent.
+
+These are display options, not access control: a visitor can remove a URL parameter, and anyone with the link or embed code can see what the conversation holds, so never offer them as a way to keep tool inputs or outputs private. The chat embed and bubble read the settings from the URL parameters in the link or code the user copied (`hide_file_uploads=true`), not from the saved agent; only the bubble's `bubble_style` also follows the saved agent. A change reaches an embed only once the user copies its code again from the app, or edits that parameter in the code already on their site. So after changing one, say which of these it covers and that an embed already in place needs its code re-copied; if they wanted it in the app's own chat or Relevance Chat, say it can't be set there.
+
 ## API Direct Access
 
 ### List Tasks (Conversations)
@@ -276,7 +285,7 @@ const metadata = await relevance_get_agent_task_metadata({
 
 ## Trying an agent whose tools write
 
-> Never run something that writes just to try it, and that includes checking a fix: trigger the agent or workforce with `simulate: true`, naming in `live_action_ids` only tools that read, so every other tool returns a stand-in instead of running; or exercise the write in an eval that stands in for it; or run it only once the user has agreed to that specific run and named where it may write, such as a test recipient. After any run, a finished tool call whose `output_source` is missing or `tool-run` ran for real: say which of those sent or changed something, and where. A stand-in shows what it would send, not that it arrives, so call that write unproven. Before telling the user that a write which ran for real changed a record, read the record back and check it holds what was meant: a success field or `status` the tool set itself is not proof.
+> Never run something that writes just to try it, and that includes checking a fix: trigger the agent or workforce with `simulate: true`, naming in `live_action_ids` only tools that read, so every other tool returns a stand-in instead of running; or exercise the write in an eval that stands in for it; or run it only once the user has agreed to that specific run and named where it may write, such as a test recipient. After any run, a finished tool call whose `output_source` is missing or `tool-run` ran for real: say which of those sent or changed something, and where. A stand-in shows what it would send, not that it arrives, so call that write unproven. Before telling the user that a write which ran for real changed a record, read the record back and check it holds what was meant: a success field or `status` the tool set itself is not proof. Checking or verifying only reads: change, overwrite or delete the user's data in another service only when they asked for that change, and a delete that returns 404 found it already gone, so never retry it.
 
 ```typescript
 relevance_trigger_agent({

@@ -1,11 +1,15 @@
 ---
 title: Work Over Many Items
-description: Do the same job for each of many items (leads, tickets, emails, rows of a sheet or knowledge table, a CSV, a prospect list) by building the agent or workforce for one item and starting one task per item with an event trigger, a tool trigger, Run in bulk or a tool column. Covers map then reduce, what a tool trigger's tool must return, what not to build (queues, logs of handled items, "up to N per run", per-item orchestrators, runs started one by one) and converting an agent that works through a list.
+description: Do the same job for each of many items (leads, tickets, emails, rows of a sheet or knowledge table, a CSV, a prospect list) by building the agent or workforce for one item and starting one task per item with an event trigger, a tool trigger, Run in bulk or a tool column. Covers fetching many records with one set-based tool instead of one call per record, map then reduce, what a tool trigger's tool must return, what not to build (queues, logs of handled items, "up to N per run", per-item orchestrators, runs started one by one) and converting an agent that works through a list.
 ---
 
 # Work Over Many Items
 
-When the same job has to be done to each of many items (every new lead, every ticket, every row of a sheet, every prospect on a list), build for **one** item and let the platform start one task per item. Each item then gets its own run: a bad item fails only its own task, a long list never has to fit in one conversation, and the task list shows what happened to each item.
+When the same judgement or writing has to be done to each of many items (every new lead, every ticket, every row of a sheet, every prospect on a list), build for **one** item and let the platform start one task per item. Each item then gets its own run: a bad item fails only its own task, a long list never has to fit in one conversation, and the task list shows what happened to each item.
+
+**Fetching is not this.** When the job only looks up or checks fields across many records (the deals with no activity this month, each deal's competitor field), give one tool the whole set inside one task: a query that filters or joins them, a list input (an `IN (…)` over ids), or paging. A tool that takes one record makes the agent call it once per record, so one weekly check becomes hundreds of calls, half an hour and a run that drifts from its instructions. One task per item does not help there either: it adds a model run per record. Split the work by kind: one tool reads the set, the agent judges, and one tool writes the changes as a batch. After a test run, count the tool calls; dozens of calls to one tool means it has the wrong shape.
+
+**Keep the tool on the agent** when someone asks about one record on demand (a chat agent that looks a ticket up) or when its inputs change every run.
 
 Users rarely ask for this by name. "Go through the list every morning", "process this sheet", "run it on everyone in this CSV", "do this for each row" and "enrich my prospect list" all mean it.
 
@@ -33,11 +37,7 @@ A table or sheet can sit on either of two rows. "Run it on these 300 rows" is a 
 
 ### Tool trigger: a source you check
 
-The trigger runs the tool on a schedule and starts one task per item in the list it returns. Set it up in the order [Tool Trigger](triggers.md#tool-trigger) gives. What the tool returns decides whether it works:
-
-- **An empty list, not an error, when nothing is new.** `{ "leads": [] }` is a healthy run that starts nothing. A tool that fails when there is nothing to do (a code step that throws on no results, a step that errors on an empty search) turns every quiet run into a failed trigger run, which shows on the trigger's status and fires its trigger alarms where trigger run recording is on.
-- **A generous window plus `dedupe_field`, not a small cap.** Return everything that could still need handling, reaching well back past the last run (the last day, for an hourly trigger), and let `dedupe_field` skip what already has a task. A fixed "the 10 newest" or "up to 5 per run" silently drops whatever arrived beyond it.
-- **Only items that need action, each with a stable id.** The trigger doesn't filter, and `dedupe_field` reads one field of each item.
+The trigger runs the tool on a schedule and starts one task per item in the list it returns. Set it up as [Tool Trigger](triggers.md#tool-trigger) says: what the tool returns (an empty list when nothing is new, a generous window plus `dedupe_field` rather than a small cap, only items that need action, each with a stable id) decides whether it works.
 
 ### Run in bulk: a list you already have
 

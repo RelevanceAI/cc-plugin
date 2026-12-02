@@ -126,14 +126,21 @@ Controls whether the agent asks for user approval before running tools.
 relevance_create_agent({
   name: 'Research Assistant',
   description: 'Helps research topics using web search',
-  system_prompt: `You are a helpful research assistant.
+  system_prompt: `## Role
 
-When the user asks about a topic:
-1. Use Google Search to find relevant information
-2. Analyze and synthesize the results
-3. Provide a clear summary with sources`,
+You research a company before a first sales call.
+
+## Step 1: Search
+
+Search the web for the company and its recent news.
+
+## Step 2: Report
+
+Lead with what matters for the call, then list the sources.`,
 });
 ```
+
+Write the prompt in the shape [system-prompts.md](system-prompts.md) describes: role, steps in order, one outcome per line.
 
 ### Step 2: Get Agent ID
 
@@ -141,7 +148,7 @@ The `relevance_create_agent` response includes the new `agent_id` directly. If y
 
 ### Step 3: Add Tools and Configure (saves as draft)
 
-**First, check what each tool is for.** A tool that fetches the records a scheduled agent should work through one at a time (new leads, open tickets, new rows) is not attached: it becomes the agent's [tool trigger](triggers.md#tool-triggers-one-task-per-item), so each record gets its own task. A list the user already has (a CSV, a knowledge table) needs no fetching tool at all: write the prompt for one row and start it with the bulk-run tool, or Run in bulk in the app. See [A Tool That Lists the Work Starts the Agent](SKILL.md#a-tool-that-lists-the-work-starts-the-agent) and [Work Over Many Items](many-items.md).
+**First, check what each tool is for.** A tool that fetches the records a scheduled agent should work through one at a time (new leads, open tickets, new rows) is not attached: it becomes the agent's [tool trigger](triggers.md#tool-triggers-one-task-per-item), so each record gets its own task. A list the user already has (a CSV, a knowledge table) needs no fetching tool at all: write the prompt for one row and start it with the bulk-run tool, or Run in bulk in the app. See [Work Over Many Items](many-items.md).
 
 **Before attaching tools, pick the right one — prefer native over third-party.** Follow this order:
 

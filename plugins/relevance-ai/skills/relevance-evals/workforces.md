@@ -1,6 +1,6 @@
 ---
 name: relevance-evals/workforces
-description: Workforce evals — node-scoped tool simulation and tool_usage checks, sub-agent calls, a worked example.
+description: Workforce evals — where each check lives (workforce, one agent node, or the agent itself), node-scoped tool simulation and checks, grading one agent's part of a run, sub-agent calls, a worked example.
 ---
 
 # Evals on Workforces
@@ -19,6 +19,21 @@ Evals and dashboards work for both individual agents and workforces (multi-agent
 | Tool-usage checks | Scoped to the agent's conversation       | **Scope to a node** with `node_id` to assert that node's (or its sub-agent's) tool/sub-agent calls                             |
 
 > **Workforces are node-scoped, not agent-scoped.** A workforce is a graph of **nodes**; the same agent can appear in more than one node. Both tool simulation and tool-usage checks key off the graph `node_id`, so each occurrence is configured independently — and a node's **sub-agents are callable like tools**, so you can simulate or assert them too. See [Tool simulation per node](#tool-simulation-per-node) and [Node-scoped `tool_usage` checks](#node-scoped-tool_usage-checks) below. Discover a workforce's nodes with `relevance_get_workforce`, and a node's full toolset (its tools **and** sub-agents, with their `action_id`s) with `relevance_get_agent_tools` passing the node's `agent_id` + `workforce_context: { workforce_id, node_id }`.
+
+## Where each check lives
+
+Decide by what the check has to score.
+
+- **An agent's behaviour inside this workforce** (its tone, format, policy or calls to its own tools): a check on the workforce with `node_id` set to the node that runs the agent ([Grading one agent's part of a run](#grading-one-agents-part-of-a-run)). It counts toward the workforce's score and shows under that agent on the workforce dashboard.
+- **What a tool node did in this workforce** (the inputs it was given, the output it returned): a check on the workforce with `node_id` set to the tool node. It counts toward the workforce's score and shows on its own row on the workforce dashboard.
+- **Anything that takes more than one node to prove** (the final outcome, routing, handoffs): a check on the workforce with no `node_id`.
+- **The agent on its own** (its draft, its own test sets, its conversations outside this workforce): a check on the agent (`resource_type: agent`). A workforce eval runs sub-agents at their published version, so the agent's own checks are still how you test its draft.
+
+A check on an agent never counts toward a workforce's score, and a check on a workforce is scored in that workforce only.
+
+If a create with `node_id` is rejected with "node_id is not supported on this check type", agent-scoped checks are not enabled for this project yet. Tell the user once, then put each agent's own-behaviour checks on the agent instead, and don't retry `node_id` for the rest.
+
+Before saving, show the user the split: each check, the resource it goes on, and the node it is scoped to.
 
 ## Tool simulation per node
 
@@ -72,10 +87,23 @@ A tool node an agent calls over a `tool-call` edge runs as that agent's tool ins
 
 ## Node-scoped `tool_usage` checks
 
-**Workforce scoping (`node_id`).** For a workforce, a `tool_usage` check optionally takes a `node_id` (from `relevance_get_workforce`). It then counts calls within **that node's own conversation(s)** only — aggregated across the node's runs, deduped per conversation. This is the only way to assert a **sub-agent's own** tool calls: without `node_id`, a workforce check sees only the orchestrator's (main) conversation. Two common shapes:
+**Workforce scoping (`node_id`).** On a workforce, set `node_id` (from `relevance_get_workforce`) on every `tool_usage` check. The check counts calls within **that node's own conversation(s)** only — aggregated across the node's runs, deduped per conversation. Without `node_id` it reads the workforce's main thread, which holds no tool calls, and always counts 0. For a sub-agent's own tools you can instead create the check on that agent ([Where each check lives](#where-each-check-lives)). Two common shapes:
 
-- **Orchestrator invoked a sub-agent** → `tool_usage` on the orchestrator node (or no `node_id`), with `tool_id` = the **sub-agent's `action_id`** (sub-agents are called like tools, so the call lands in the orchestrator's conversation).
+- **Orchestrator invoked a sub-agent** → `tool_usage` with `node_id` = the **orchestrator's node**, and `tool_id` = the **sub-agent's `action_id`** (sub-agents are called like tools, so the call lands in the orchestrator's conversation).
 - **A sub-agent used one of its own tools** → `tool_usage` with `node_id` = the **sub-agent's node**, and `tool_id` = that tool's `action_id` (both from `relevance_get_agent_tools` with the node's `agent_id` + `workforce_context: { workforce_id, node_id }`).
+
+## Grading one agent's part of a run
+
+An `llm_judge`, `string_contains` or `string_equals` check on a workforce also takes an optional `node_id`. It then grades **that agent node's own transcript** from each run instead of the whole run. Omit `node_id` to grade the whole workforce run. A run where the node never ran skips the check: not counted, not billed, and so it doesn't lower a pre-publish score (a test set where no check was graded at all still blocks as unscored). The run lists it as did not run (`costs_breakdown.evaluators.not_run_rule_ids`, on full detail) rather than as a result. `custom_tool` and `custom_agent` checks can't be scoped to a node.
+
+**Tool nodes.** The same three check types also take a **tool node's** `node_id` (a `tool_usage` check doesn't: it counts an agent's calls). The check then grades what the tool node did in the run: for each time it ran, its inputs, then its output or its error.
+
+- `llm_judge` reads every run of the node and gives one verdict per workforce run. Write the criteria about the tool's inputs and output ("the CRM update sets `stage` to the value the researcher chose"). A failed tool run is graded with its error shown, so say in the criteria whether a failure should fail the check.
+- `string_contains` and `string_equals` match the node's **latest output as JSON text** (`{"status":"sent"}`), so match on a field value rather than prose. When the latest run failed they match the error text instead.
+- A tool node an agent calls over a `tool-call` edge records only its output or error, not its inputs. To grade what the agent passed it, scope the check to the calling agent's node instead.
+- A simulated tool node is graded on its simulated output.
+
+**Recreating an agent's own checks on the workforce.** Do this when the user wants an agent that already has checks scored inside this workforce. Read its checks with `relevance_list_eval_checks` (`resource_type: "agent"`), create each `llm_judge`, string or `tool_usage` check again on the workforce with `relevance_create_eval_check` and `node_id` set to the node that runs that agent, and attach the new ids to the workforce dashboard or test cases the user names. Say which `custom_tool` and `custom_agent` checks you skipped. The copies belong to the workforce: nothing keeps them in step with the agent's checks afterwards, so a later edit goes on whichever copy the user means. The builder's "Copy its checks" action on the workforce Overview does the same thing. Leave the agent's checks in place unless the user asks to remove them, and tell the user what that costs: where the agent's own dashboard also samples its conversations in this workforce, those conversations are graded and billed by both sets of checks.
 
 ## Workforce example (node-scoped simulation + sub-agent tool-usage)
 

@@ -26,7 +26,7 @@ for recurring work of your own.
 
 ## Before You Create One: The Tools' Accounts
 
-A triggered run can't use an account private to the user. Before creating the trigger, check the accounts its runs will use, as in [Accounts in triggered runs](../managing-relevance-tools/oauth.md#accounts-in-triggered-runs).
+A triggered run can't use an account private to the user. Before creating the trigger, check the accounts its runs will use, as in [Accounts in triggered runs](../managing-relevance-tools/oauth.md#accounts-in-triggered-runs). A new schedule's first run is the first with nobody behind it; to check it, see [A new schedule's first run](../relevance-diagnostics/triggers.md#a-new-schedules-first-run).
 
 ## Choosing the Right Trigger Pattern
 
@@ -34,7 +34,7 @@ Triggers **feed the agent's unit of action** — delivering work so the agent ca
 
 ### Event-Driven Triggers
 
-Event-driven triggers fire **when something happens**. The external system pushes the event to Relevance AI, and the agent runs immediately in response.
+Event-driven triggers fire **when something happens**. The task starts once Relevance AI has processed the event; see **Latency** in [Tradeoffs at a Glance](#tradeoffs-at-a-glance).
 
 | Trigger             | Event Source                                   | Unit of Action          |
 | ------------------- | ---------------------------------------------- | ----------------------- |
@@ -46,7 +46,6 @@ Event-driven triggers fire **when something happens**. The external system pushe
 
 **Strengths:**
 
-- **Immediate** — agent acts as soon as the event occurs
 - **Efficient** — agent only runs when there's actual work
 - **Clean scope** — each event is already one entity, no scanning needed
 
@@ -141,10 +140,12 @@ A bad record fails only its own task, and `dedupe_field` stops a record that alr
 |                   | Event-Driven                                             | Recurring                              | Tool trigger                                         |
 | ----------------- | -------------------------------------------------------- | -------------------------------------- | ---------------------------------------------------- |
 | **Runs when**     | Something happens                                        | Timer fires                            | Timer fires and the tool returns items               |
-| **Latency**       | Immediate                                                | Depends on interval                    | Depends on interval                                  |
+| **Latency**       | Seconds (queued); minutes for polled triggers            | Depends on interval                    | Depends on interval                                  |
 | **Setup effort**  | Requires webhook/integration config in source system     | Just set a schedule                    | A tool that returns the list                         |
 | **Best for**      | Per-entity reactions (new email, record change, message) | Reports, monitoring, digests           | Per-record work from a source without webhooks       |
 | **Watch out for** | Needs admin access to configure source system            | May run when there's nothing new to do | Without `dedupe_field`, every run repeats every item |
+
+A queued event can take a few seconds to start, and a new webhook URL won't change that. Gmail and Outlook are polled, normally every 2 to 3 minutes, so an email can wait that long. Matched `unipile_*` messages wait 30 s or more: see [Replies and Timing on Email, LinkedIn, WhatsApp and Telegram](#replies-and-timing-on-email-linkedin-whatsapp-and-telegram).
 
 ### Decision Guide
 
@@ -186,7 +187,7 @@ Don't build a knowledge-table queue drained by a recurring sweeper, or a log of 
 When the user wants something done about one event that hasn't happened yet ("when the interview recording lands in this folder, send me a breakdown"), the trigger is only needed until it does. Every trigger you build for it needs a stop, because nobody comes back later to pause it:
 
 - **You know when it will happen** → a `no_repeat` schedule at that time, plus whatever slack it needs. It runs once.
-- **It will happen some time in a window** → a recurring trigger or tool trigger with `end_date` on its schedule, set to the last day worth waiting for. Once that day is over in the schedule's timezone, the trigger turns itself off, and its Triggers page says why. Write the message so a run after the event has been handled does nothing ("If the breakdown has already been sent, reply NOTHING TO REPORT and stop"), or give the tool trigger a `dedupe_field`.
+- **It will happen some time in a window** → a recurring trigger or tool trigger with `end_date` on its schedule, set to the last day worth waiting for. Once that day is over in the schedule's timezone, the trigger turns itself off, and its Triggers page says why. Write the message so a run after the event has been handled does nothing ("If the breakdown has already been sent, reply "Nothing to report." and stop"), or give the tool trigger a `dedupe_field`.
 
 An event-driven trigger (a new file, a new email) has no end date. For a single event, use a scheduled check with `end_date` instead, unless the user wants it to keep watching for the next one.
 
@@ -281,6 +282,8 @@ need different instructions.
 | `hubspot`          | HubSpot workflow action                                                               | A HubSpot workflow the user builds calls it    |
 | `recurring`        | Scheduled execution                                                                   | Daily reports, checks                          |
 | `tool_trigger`     | A tool run on a schedule, one task per item it returns ("Tool as trigger" in the app) | Per-record work from a source without webhooks |
+
+Of the chat and email triggers, only `slack` and `teams` can send the agent's reply back by themselves; see [Replies and Timing on Email, LinkedIn, WhatsApp and Telegram](#replies-and-timing-on-email-linkedin-whatsapp-and-telegram).
 
 ## Managing Triggers
 
@@ -391,6 +394,22 @@ relevance_create_trigger({
 });
 ```
 
+### Replies and Timing on Email, LinkedIn, WhatsApp and Telegram
+
+Only Slack and Teams triggers can send the agent's reply back by themselves. A LinkedIn,
+WhatsApp, Telegram or email trigger runs the agent in a task, and the reply stays there unless the
+agent sends it. Give the agent the send tool for the channel (for the `unipile_*` triggers:
+`linkedin_action`, `whatsapp_action` or `telegram_action`, sending to the `chat_id` at the end of
+the trigger message) and tell it in its prompt to reply with that tool. Before telling the user
+the agent replies by itself, check it has the tool and its prompt says to use it.
+
+Incoming messages that match a `unipile_linkedin`, `unipile_whatsapp` or `unipile_telegram`
+trigger are held until 30 s after Relevance AI queues the latest message from that chat, and
+queueing adds time before the task starts. For an agent, the latest message starts the run and the
+earlier ones are normally saved to its conversation; a workforce gets the burst as one input. No
+model, prompt or trigger setting shortens this wait. Tell the user before they use the agent for
+live chat, and don't blame the channel for the delay.
+
 ### Slack Trigger
 
 Listens for messages in the Slack channels and DMs it lists, and nowhere else: a config with no `channels` is rejected.
@@ -415,7 +434,7 @@ relevance_create_trigger({
       config: { case_sensitive: false },
     },
     user_ids: [], // Optional: filter to specific Slack user IDs
-    thread_reply_mode: 'auto', // 'auto' = reply in thread, 'none' = new message
+    thread_reply_mode: 'auto', // 'auto' = post the agent's reply in the thread, 'none' = post no reply
     should_mention_bot: true, // true = only when @mentioned
   },
 });
@@ -426,6 +445,8 @@ relevance_create_trigger({
 - `channels` requires Slack channel **IDs** (e.g. `C0123456789`), not names. Use `relevance_list_slack_channels` to look up IDs.
 - `approve_reject_config: { enabled: true }` puts approve and reject buttons in the thread when a task this trigger started waits for approval.
 - Set `should_mention_bot: false` to respond to every message in the channel.
+- `thread_reply_mode: 'none'` means the trigger posts no agent reply in Slack, and no approve and reject buttons from `approve_reject_config`. Messages the agent sends with its own Slack tool still post. In the app this is **Thread reply method** under **Advanced settings**: "No reply" is `'none'` and "Agent auto-reply" is `'auto'`, the default. Change it only when the user asks to stop the trigger's automatic replies, and then do it yourself: read the trigger with `relevance_list_agent_triggers`, then pass its `data.config.slack` back to `relevance_create_trigger` with `document_id`, changing only `thread_reply_mode`. An older trigger may have no `data.config.slack`, with its settings at the top of `data.config`. Neither that edit nor the app can change it. Don't recreate it yourself: a new trigger loses its work hours and task limits, and a paused trigger comes back on. Tell the user and let them decide. If the agent posts its replies with its own Slack tool, suggest `'none'` so the trigger adds no second reply, and ask before changing it.
+- A Slack-triggered run shows a status card in its thread while it works. When a Slack trigger starts a workforce, the workforce posts it. No setting turns it off. Tell the user that plainly. `thread_reply_mode` does not change it, so don't change it for a request to hide the card: that drops replies and approval buttons, and the card still shows.
 - `keywords` is optional — omit or pass `{ values: [] }` to match all messages.
 
 ### Google Calendar Trigger
@@ -611,7 +632,7 @@ properties of a scheduled run drive everything below:
 
 So the message should:
 
-- **Name the run.** Open with a short label and cadence: `"MORNING DIGEST — daily 08:00 run."` This
+- **Name the run.** Open with a short label and cadence: `"Morning digest, daily 08:00 run."` This
   is how the agent (and anyone reading the task list) tells one schedule's runs from another's.
 - **Give a window as a duration, not a date.** `"cover everything from the last 24 hours"` — never a
   hardcoded date, and never "work out what day it is and pick a lookback" (that's a coin flip on
@@ -619,7 +640,7 @@ So the message should:
 - **Prefer a window the tool understands natively.** Gmail's `newer_than:3d`, an API's
   `since`/`updated_after` parameter, a relative filter — these are exact. Ask the agent to compute
   an absolute date only when the tool gives you no relative option.
-- **State the exit condition.** `"If there is nothing new, reply NOTHING TO REPORT and stop."`
+- **State the exit condition.** `"If there is nothing new, reply "Nothing to report." and stop."`
   Without it, an agent with nothing to do will pad, re-report old items, or invent work — on every
   quiet day, at full cost.
 - **Leave recipients and channels to the system prompt.** The message arrives as the user's turn
@@ -639,26 +660,26 @@ do date arithmetic, and never says what to do when the inbox is empty.
 **✅ Good** — the Tue–Fri trigger (`custom_cron`, `0 8 ? * TUE-FRI *`):
 
 ```
-MORNING DIGEST — scheduled 08:00 run, Tuesday to Friday.
+Morning digest, scheduled 08:00 run, Tuesday to Friday.
 
 1. Fetch email from the last 24 hours using the Gmail search filter `newer_than:1d`.
 2. Fetch today's calendar events.
 3. Post a summary: urgent emails first, then meetings.
 
-If there is no new email and no meetings, reply "NOTHING TO REPORT" and stop —
+If there is no new email and no meetings, reply "Nothing to report." and stop —
 do not post anything.
 ```
 
 **✅ Good** — the Monday trigger (`weekly`, `day_of_week: 'mon'`), same agent, second trigger:
 
 ```
-MORNING DIGEST — scheduled 08:00 Monday run, covering the weekend.
+Morning digest, scheduled 08:00 Monday run, covering the weekend.
 
 1. Fetch email from the last 72 hours using the Gmail search filter `newer_than:3d`.
 2. Fetch today's calendar events.
 3. Post a summary: urgent emails first, then meetings.
 
-If there is no new email and no meetings, reply "NOTHING TO REPORT" and stop —
+If there is no new email and no meetings, reply "Nothing to report." and stop —
 do not post anything.
 ```
 
@@ -700,7 +721,7 @@ relevance_create_trigger({
     },
     dedupe_field: 'id',
     message_template:
-      'NEW LEAD — qualify it and update HubSpot.\nName: {{name}}\nEmail: {{email}}\nHubSpot id: {{id}}',
+      '**Qualify this lead and update HubSpot**\n\n**Name:** {{name}}\n\n**Email:** {{email}}\n\n**HubSpot id:** {{id}}',
   },
 });
 ```
@@ -728,14 +749,16 @@ relevance_create_trigger({
     message_template: '{{$}}', // required: template for agent message
     // Use {{$}} to pass the entire payload, or {{field_name}} for specific fields
     mapping: {
-      unique_id: '', // optional: jq path for idempotency (e.g. ".data.id")
-      thread_id: '', // optional: jq path for conversation threading (e.g. ".data.thread_id")
+      unique_id: '', // optional: path to the id requests are de-duplicated on (e.g. '$.data.id')
+      thread_id: '', // optional: path to a value; requests sharing it continue one conversation (e.g. '$.data.thread_id')
     },
   },
 });
 ```
 
 The response's `webhook_url` is where the source sends its events, as an HTTP POST with a JSON body: give it to the user to paste into Zapier, Make, Power Automate or their CRM workflow. `relevance_list_agent_triggers` and `relevance_get_trigger` (`configuration.webhook_url`) return it again later; never build it yourself. Anyone holding the URL can start tasks on the agent, so give it only to the person setting up the source: not in a shared channel or document, and not in a prompt, tool or knowledge table. To revoke it, delete the trigger and create a new one, then update the source.
+
+A `mapping` path names one field, starting at the request body's root: `$`, then keys separated by dots, with `[0]` for an array item followed by a key (`$.items[0].id`) or `.0` to end on one. There's no leading `.` as in jq: `.data.thread_id` is refused. A path that matches nothing in a request doesn't fail. That request gets a new id instead, so it starts its own conversation and isn't de-duplicated. Point each path at a field holding a string or number (an object gives every request the same id), and set `thread_id` only to a field every request from the source carries.
 
 ## Finding OAuth Account IDs
 

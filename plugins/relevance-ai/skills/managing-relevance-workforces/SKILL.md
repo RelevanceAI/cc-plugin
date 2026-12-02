@@ -39,37 +39,9 @@ Inside a workforce, an agent node that another agent calls is a **subagent** —
 
 ## Designing Workforces: Agents for Reasoning, Tools for Integrations
 
-When building a multi-agent system, follow this principle:
+Agents judge, score, classify and write; tools call services, fetch, write and compute. Don't wrap a reasoning task (scoring a lead, drafting an email, summarising research) in a tool with a single LLM step: make it an agent in the workforce, so its instructions are readable and its reasoning testable. The exceptions and examples are in [Tools vs Agents](../managing-relevance-tools/SKILL.md#tools-vs-agents-what-goes-where).
 
-> **Agents handle reasoning and intelligence. Tools handle external integrations and side effects.**
-
-### Use an agent (in the workforce) when:
-
-- The task requires LLM reasoning (analysis, scoring, writing, classification)
-- The output quality depends on prompt engineering and model capability
-- You want to test/eval the reasoning independently
-- The task is a distinct "role" (researcher, writer, qualifier, reviewer)
-
-### Use a tool (attached to an agent) when:
-
-- The task calls an external API or service
-- The output is deterministic or comes from an external source
-- The action has side effects (sending email, updating database, posting to Slack)
-- The task is a utility function (search, scrape, parse, calculate)
-
-### Anti-Pattern: Tools with LLM Steps for Reasoning
-
-❌ **Don't** create tools that are just `prompt_completion` steps wrapping reasoning tasks. This adds unnecessary indirection and means evals test simulated tool outputs instead of actual agent reasoning.
-
-**Exception:** an LLM step in a tool is fine when no agent reads its output (a tool column run on every row of a knowledge table, or a tool triggered directly or published for others to call; an agent that runs on a schedule still reads it), when it extracts fields from each of many long documents the agent couldn't read in one go (scrape each page → extract size and industry), when a later step in the same tool needs the result, or when several agents call the tool and must judge the same way. A tool that produces the final answer an agent relays — a summary, a score, a draft — is this anti-pattern whether or not it also calls an API. See [Tools vs Agents](../managing-relevance-tools/SKILL.md#tools-vs-agents-what-goes-where).
-
-| ❌ Anti-Pattern                                                                                                               | ✅ Correct Approach                                                                            |
-| ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| "Score Lead" tool — single `prompt_completion` step                                                                           | Lead Qualifier **agent** with scoring logic in system prompt                                   |
-| "Draft Email" tool — single `prompt_completion` step                                                                          | Outreach Drafter **agent** with writing instructions in system prompt                          |
-| "Summarize Research" tool — single `prompt_completion` step                                                                   | Summarizer **agent** in the workforce pipeline                                                 |
-| "Email Digest" tool — fetch emails + `prompt_completion` that writes the summary                                              | The tool returns the matching emails with counts; the agent's system prompt writes the summary |
-| ✅ "Enrich Companies" tool — scrapes each company's site + `prompt_completion` that extracts size and industry from each page | Fine — many long pages the agent couldn't read in one go; it returns structured fields         |
+**Write hand-offs and replies for the person who runs the team:** a plain first line saying what is asked, one fact per line with blank lines between, and what to send back, on the connection. See [Hand-off messages and replies](concepts.md#hand-off-messages-and-replies).
 
 ### Design for One Item
 
@@ -336,68 +308,21 @@ Notes on the example:
 
 **When the user asks for testing**, create a testing rubric before building. Get the user's approval of it unless they have already agreed what the build must do and how it will be checked — then the rubric records that agreement instead of reopening it. Otherwise, prove a new workforce once end to end on the user's own example and earn checks from its real runs (see `relevance-evals`).
 
-### Rubric Template
-
-```
-Testing Rubric for "[Workforce Name]":
-
-□ End-to-End Flow
-  - [Trigger → Final output works with typical input]
-  - [All agents in chain execute successfully]
-
-□ Agent Handovers
-  - [Data passes correctly between agents]
-  - [Each agent receives expected context]
-
-□ Edge Cases
-  - [Handles agent failures gracefully]
-  - [Timeouts are handled appropriately]
-
-□ Output Quality
-  - [Final output meets business requirements]
-  - [Intermediate outputs are logged/accessible]
-```
-
 ### Testing Workflow
 
-1. **Present rubric to user** before building
-2. **Get approval** or incorporate feedback
-3. **Build the workforce**
-4. **Run one simulated end-to-end scenario** against the draft (node-scoped `tool_simulation_config` on the test set, `relevance_run_evaluation` pinned to the `draft_version_id`; see `relevance-evals`). Use `relevance_trigger_workforce` only when it only reads and replies, or with `simulate: true`. A step writes when it sends or posts anything, or adds, changes or deletes data anywhere, a knowledge table included, since it may hold live data. Judge a step by what it does, not its name: a find-or-create step writes, and so can a search sent as a POST. A step you can't classify counts as one that writes.
-5. **Check execution** using the eval run's results, or `relevance_get_workforce_task_messages` for a triggered run
-6. **Report results** with pass/fail for each check
-
-### Example: Research Pipeline Rubric
-
-```
-Testing Rubric for "Lead Research Pipeline":
-
-□ End-to-End Flow
-  - Given a LinkedIn URL, produces enriched lead report
-  - All 3 agents (Researcher → Enricher → Reporter) complete
-
-□ Agent Handovers
-  - Researcher output includes profile data
-  - Enricher receives profile and adds company context
-  - Reporter receives all data and formats final output
-
-□ Edge Cases
-  - Invalid LinkedIn URL produces clear error (not silent failure)
-  - Private profiles handled with partial data message
-
-□ Output Quality
-  - Final report is structured and actionable
-  - Sources/data provenance is clear
-```
+1. **Build the workforce** once the rubric is agreed, then **run one simulated end-to-end scenario** against the draft (node-scoped `tool_simulation_config` on the test set, `relevance_run_evaluation` pinned to the `draft_version_id`; see `relevance-evals`). Use `relevance_trigger_workforce` only when it only reads and replies, or with `simulate: true`. A step writes when it sends or posts anything, or adds, changes or deletes data anywhere, a knowledge table included, since it may hold live data. Judge a step by what it does, not its name: a find-or-create step writes, and so can a search sent as a POST. A step you can't classify counts as one that writes.
+2. **Check execution** using the eval run's results, or `relevance_get_workforce_task_messages` for a triggered run, and **report** pass/fail for each check. How to write the checks themselves: `relevance-evals`.
 
 ---
 
 ## Reference Files
 
-- [concepts.md](concepts.md) - Core concepts: nodes, edges, threading, handovers
+- [concepts.md](concepts.md) - Core concepts: nodes, edges, threading, hand-off messages and replies
 - [workforce-triggers.md](workforce-triggers.md) - Attaching non-manual triggers (Slack/Gmail/recurring/custom_webhook/tool_trigger/...) to a workforce; `tool_trigger` starts one run per item a scheduled tool returns
 - [workforce-nodes.md](workforce-nodes.md) - Tool nodes, condition nodes (branching/routing), and respecting note nodes when editing
 - [debugging.md](debugging.md) - How to debug workforce execution
+
+For organizing workforces into folders, see the [`managing-relevance-folders`](../managing-relevance-folders/SKILL.md) skill.
 
 ## App URLs
 

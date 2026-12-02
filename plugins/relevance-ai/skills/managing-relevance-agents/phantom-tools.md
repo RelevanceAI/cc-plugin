@@ -167,9 +167,9 @@ A common mistake when cleaning actions is deleting `params_schema`. This field I
 The following agent config fields are **blocked from modification** via `relevance_update_agent` and `relevance_create_agent` because they control phantom tool injection and can cause hard-to-reverse damage if set incorrectly:
 
 - `tags` — controls `tag_agent_conversation` phantom tool. **Not** a general-purpose metadata/labelling field.
-- `custom_metadata` — controls `add_conversation_metadata` / `read_conversation_metadata` phantom tools. Change it with the metadata fields tool where it's available: see [metadata-fields.md](metadata-fields.md).
+- `custom_metadata` — controls `add_conversation_metadata` / `read_conversation_metadata` phantom tools. Change it with the metadata fields tool instead: see [metadata-fields.md](metadata-fields.md).
 - `escalations` — controls `escalate_to_manager` phantom tool. To turn escalation on, add an `escalated` notification rule instead (see the Escalate to Manager Tool section).
 - `remote_mcp_configs` — controls `mcp_remote_tool_call` phantom tool. Change it with the MCP server tools instead: see [mcp-servers.md](mcp-servers.md).
 - `capabilities` — controls the computer sandbox tools.
 
-These fields are stripped before the patch is applied, or refused with a pointer to their dedicated tool where one is available. Without a dedicated tool, modify them in the Relevance app.
+Leave these fields out of a patch. `relevance_create_agent` drops them. `relevance_update_agent` either drops them and saves the rest, or refuses the whole patch and names them: then nothing was saved, so retry without them. Change them with their dedicated tool where one exists, or in the Relevance app.

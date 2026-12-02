@@ -216,6 +216,8 @@ correct for their own step and wrong for the other:
 | `whatsapp_message`          | Send WhatsApp messages (via official API)    |
 | `whatsapp_template_message` | Send WhatsApp template messages              |
 
+A reply in the thread of a Slack message that an agent's task sent with `slack_message` or `slack_message_advanced` comes back to that task when it @-mentions the Relevance AI app, with nothing to set up: see [Replies in its thread](../managing-relevance-agents/notification-rules.md#how-they-behave).
+
 ## Voice & Phone
 
 | Name                | Description                                    |

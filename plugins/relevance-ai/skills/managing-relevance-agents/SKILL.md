@@ -93,17 +93,9 @@ If the user wants to see what's currently live, re-fetch with `version: "active"
 
 `{{name}}` in an agent's prompt or tool inputs is replaced with that agent variable's saved value on every run, and builders often keep the policies, playbooks and reference text the agent depends on there. Before you explain, diagnose or change an agent, read every variable its config uses (`variables` in `relevance_get_agent`), and keep every reference when you rewrite its prompt. See [variables.md](variables.md).
 
-### Work on Many Items: One Task per Item
+### Work on Many Items
 
-When the job is the same work done to each of many items (every new lead, every ticket, every row of a sheet, every prospect on a list), build the agent for **one** item and let the platform start one task per item: an event trigger when the source sends each item, a tool trigger when a tool has to fetch them, a bulk run for a list the user already has (a CSV or a knowledge table), started with the bulk-run tool or Run in bulk in the app. Never have one task work through the list, and never run an agent once per item yourself, except for a handful of items (five or fewer) the user wants done now, once a try shows the agent works. Routes, setup and what not to build: [many-items.md](many-items.md).
-
-#### A Tool That Lists the Work Starts the Agent
-
-When the job is "for each new lead / ticket / row, do X" on a schedule, the tool that fetches those records belongs in a **tool trigger** ("Tool as trigger" in the app), not in the agent's tools; when the source can push each record as it happens, an event trigger is better still (see the [decision guide](triggers.md#decision-guide)). The trigger runs the tool on a schedule and starts one task per record, and the agent handles the one record its task carries. Attached to the agent instead, the tool returns every record into one task: the agent loops over all of them, a failure part-way through stops the rest, and only a tool trigger's `dedupe_field` remembers which records were already handled.
-
-Users rarely ask for this by name. "Every hour, go through the new leads", "check the sheet for new rows" and "work through the open tickets" all mean it. Choose it yourself, and in the message that proposes it, tell them why in their words: each lead gets its own run, one bad lead doesn't hold up the others, and (with a de-duplication field set) a lead that was already handled isn't picked up again. If an agent you're editing already runs such a tool itself, say so and offer to convert it. In a workforce, the trigger is a `tool_trigger` node on the workforce ([workforce-triggers.md](../managing-relevance-workforces/workforce-triggers.md)). Setup and conversion: [triggers.md](triggers.md#tool-trigger).
-
-**Keep the tool on the agent** when one run needs the whole list (a digest, a count, a comparison), when someone asks about one record on demand (a chat agent that looks a ticket up), or when the tool needs inputs that change every run. A list to work through once ("these 100 rows") is not one of these: that is Run in bulk ([many-items.md](many-items.md#run-in-bulk-a-list-you-already-have)).
+When the same judgement or writing is done to each of many items, build the agent for **one** item and let a trigger or a bulk run start one task per item; a tool that lists the work belongs in a tool trigger, unless someone asks about one record on demand. When the job only looks records up, one tool takes the whole set instead. Routes, setup, what not to build and converting an agent that loops: [many-items.md](many-items.md).
 
 ### Sub-Agents are DEPRECATED
 
@@ -165,7 +157,7 @@ See [creating.md - Action IDs](creating.md#action-ids-vs-studio-ids) for full wo
    relevance_create_agent({
      name: "Research Assistant",
      description: "Helps research topics",
-     system_prompt: "You are a research assistant.\nWhen asked about a topic:\n1. Search for information\n2. Summarize findings"
+     system_prompt: "## Role\n\nYou research a company before a first sales call.\n\n## Step 1: Search\n\nSearch the web for the company and recent news.\n\n## Step 2: Report\n\nLead with what matters for the call, then the sources."  // shape: system-prompts.md
    })
    ```
 
@@ -208,10 +200,10 @@ See [creating.md - Action IDs](creating.md#action-ids-vs-studio-ids) for full wo
 - [variables.md](variables.md) - Agent variables: the values `{{name}}` in the prompt and tool inputs stand for; reading, adding, renaming and removing them
 - [memory.md](memory.md) - Agent memory configuration and usage
 - [metadata-fields.md](metadata-fields.md) - Metadata fields that label every run (the app's Memory tab fields): counts, flags and categories, filled by the agent or by rules
-- [triggers.md](triggers.md) - Email, LinkedIn, webhook and recurring/scheduled triggers; tool triggers ("Tool as trigger": a tool on a schedule, one task per item it returns); personal failure alarms; writing the message a schedule sends
+- [triggers.md](triggers.md) - Email, Slack, LinkedIn, webhook and recurring/scheduled triggers; tool triggers ("Tool as trigger": a tool on a schedule, one task per item it returns); personal failure alarms; writing the message a schedule sends
 - [many-items.md](many-items.md) - Work over many items: build for one item, then fan out (event trigger, tool trigger, Run in bulk over a CSV or knowledge table, a tool column); map then reduce; what not to build (queues, logs of handled items, per-item orchestrators)
 - [notification-rules.md](notification-rules.md) - Notification rules (the app's alarm rules): an email, Slack or Teams message when a task waits for approval, is escalated, fails or finishes (`notifications_config`)
-- [running.md](running.md) - Running and testing agents
+- [running.md](running.md) - Running and testing agents; which link to share; what the share link and embed styles (`share_styles`) change
 - [troubleshooting.md](troubleshooting.md) - Common issues and fixes
 
 For organizing agents into folders, see the [`managing-relevance-folders`](../managing-relevance-folders/SKILL.md) skill.

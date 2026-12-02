@@ -200,6 +200,8 @@ A key in `default_values` is used on every call and overrides what the agent pas
 
 Don't put the account in the tool's own `params_schema` `default` or in the agent's `params_schema`. Those are shared, so a private account there acts as its owner for everyone.
 
+`overrides.params_schema.properties.<param>` holds only a `description` and `metadata` (`is_fixed_param`, `is_dynamic_auth`). A `default` there is never applied to a run, so `relevance_update_agent_action` refuses it: put fixed values in `default_values`. A `default_values` value is a fixed value or an agent variable `{{name}}`. A `{{nodes.…}}` reference never resolves there. A value that starts with `{{node_context.…}}` resolves only in workforce runs; see the workforces skill's `workforce-nodes.md`, which also covers the better place to set it.
+
 ## Listing Available OAuth Accounts
 
 ```typescript
